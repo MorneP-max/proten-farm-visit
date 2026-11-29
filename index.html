@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-title" content="Farm Visit">
 <meta name="theme-color" content="#1c2a4f">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-DpXyCQ2DOLWjysBpdoAwPOuJiWkBe0E6TuUPwO//ruY='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://xucdcvkxxlugozwpyllu.supabase.co; worker-src 'self'; manifest-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ZNUlFr98a1iZnEM+5+C02KsAwM2ehgzaDZVf1wUhB9I='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://xucdcvkxxlugozwpyllu.supabase.co; worker-src 'self'; manifest-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'">
 <title>ProTen Farm Visit</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -105,8 +105,8 @@ ul.tight{margin:4px 0 8px;padding-left:20px} ul.tight li{margin:3px 0}
 .flag.bad{color:var(--bad)} .flag.warn{color:var(--warn)}
 .empty{text-align:center;padding:40px 10px;color:var(--muted)}
 /* ---- Farm performance chart (one series per farm: latest visit dark, earlier visits lighter) ---- */
-:root{--bar:#1c2a4f;--bar2:#8191b5;--grid:#e6e9ef}
-@media (prefers-color-scheme: dark){:root{--bar:#9db4ec;--bar2:#5d6f99;--grid:#2a3242}}
+:root{--bar:#1c2a4f;--bar2:#8191b5;--grid:#e6e9ef;--avg:#a8752a}
+@media (prefers-color-scheme: dark){:root{--bar:#9db4ec;--bar2:#5d6f99;--grid:#2a3242;--avg:#e0bd86}}
 .perf-filter{display:flex;gap:8px;align-items:center;margin-bottom:12px}
 .perf-filter select{flex:1}
 .perf-farm{padding:12px 0;border-top:1px solid var(--line)}
@@ -114,7 +114,11 @@ ul.tight{margin:4px 0 8px;padding-left:20px} ul.tight li{margin:3px 0}
 .perf-head{display:flex;align-items:baseline;gap:8px;margin-bottom:6px}
 .perf-head b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .perf-score{font-size:22px;font-weight:700}
-.perf-delta{font-size:12px;color:var(--muted);white-space:nowrap}
+.perf-score small{display:block;font-size:10px;font-weight:600;color:var(--muted);text-align:right;margin-top:-3px}
+.perf-sub{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:center;font-size:12px;color:var(--muted);margin:-2px 0 2px}
+.perf-sub b{color:var(--ink)}
+.avg-key{display:inline-block;width:14px;height:2px;background:var(--avg);vertical-align:middle;margin-right:5px;border-radius:1px}
+.pc-avg{position:absolute;left:0;right:0;height:2px;background:var(--avg);box-shadow:0 0 0 1px var(--card);z-index:2;pointer-events:none;transform:translateY(1px)}
 .pc{display:grid;grid-template-columns:34px 1fr;column-gap:4px}
 .pc-axis{position:relative;height:96px;margin-top:18px;font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
 .pc-axis span{position:absolute;right:2px;transform:translateY(50%)}
@@ -1312,7 +1316,8 @@ function farmPerf(){
     (by[k]=by[k]||[]).push({v,sc}); });
   return Object.entries(by).map(([k,list])=>{
     list.sort((a,b)=>(a.v.visit.date||"").localeCompare(b.v.visit.date||"")||(a.v.created||0)-(b.v.created||0));
-    return {key:k,name:list[list.length-1].v.farm.name.trim(),list};
+    const avg=Math.round(list.reduce((t,p)=>t+p.sc.pct,0)/list.length);
+    return {key:k,name:list[list.length-1].v.farm.name.trim(),list,avg};
   }).sort((a,b)=>a.name.localeCompare(b.name));
 }
 function dShort(d){ const m=/^\d{4}-(\d{2})-(\d{2})$/.exec(d||""); return m?`${m[2]}/${m[1]}`:"–"; }
@@ -1321,17 +1326,23 @@ function deltaText(list){
   const d=list[list.length-1].sc.pct-list[list.length-2].sc.pct;
   return d>0?`▲ ${d}% since last visit`:d<0?`▼ ${-d}% since last visit`:"no change since last visit";
 }
+function perfHead(f){
+  const last=f.list[f.list.length-1], n=f.list.length;
+  return `<div class="perf-head"><b>${esc(f.name)}</b><span class="perf-score">${last.sc.pct}%<small>latest</small></span></div>
+    <div class="perf-sub"><span><i class="avg-key" aria-hidden="true"></i>Average <b>${f.avg}%</b> over ${n} visit${n>1?"s":""}</span><span>${esc(deltaText(f.list))}</span></div>`;
+}
 function perfChart(f,max){
   const pts=f.list.slice(-max);
-  const label=`${f.name} score by visit: `+pts.map(p=>`${dAU(p.v.visit.date)} ${p.sc.pct}%`).join(", ");
+  const label=`${f.name} score by visit: `+pts.map(p=>`${dAU(p.v.visit.date)} ${p.sc.pct}%`).join(", ")+`. Average ${f.avg}%.`;
   return `<div class="pc" role="img" aria-label="${esc(label)}">
     <div class="pc-axis" aria-hidden="true"><span style="bottom:100%">100%</span><span style="bottom:50%">50%</span><span style="bottom:0">0%</span></div>
     <div class="pc-plot">
       <div class="pc-grid" style="bottom:100%"></div><div class="pc-grid" style="bottom:50%"></div><div class="pc-grid" style="bottom:0"></div>
       <div class="pc-cols">${pts.map((p,i)=>{ const last=i===pts.length-1;
         return `<button class="pc-col${last?" latest":""}" data-pt="${esc(f.key)}|${esc(p.v.id)}" aria-label="${esc(dAU(p.v.visit.date))}: ${p.sc.pct}%">
-          ${last?`<span class="pc-val" style="bottom:calc(${p.sc.pct}% + 3px)">${p.sc.pct}%</span>`:""}
+          ${last?`<span class="pc-val" style="bottom:calc(${(f.list.length>1&&f.avg>=p.sc.pct&&f.avg<=p.sc.pct+18)?f.avg:p.sc.pct}% + 4px)">${p.sc.pct}%</span>`:""}
           <span class="pc-bar" style="height:${p.sc.pct}%"></span></button>`; }).join("")}</div>
+      ${f.list.length>1?`<div class="pc-avg" style="bottom:${f.avg}%"></div>`:""}
     </div>
     <div class="pc-x" aria-hidden="true">${pts.map(p=>`<span>${dShort(p.v.visit.date)}</span>`).join("")}</div>
   </div>
@@ -1339,7 +1350,7 @@ function perfChart(f,max){
 }
 function perfTable(farms){
   return `<div class="tablewrap"><table class="t"><tr><th>Farm</th><th>Visit</th><th>Score</th><th>Yes</th><th>No</th></tr>
-    ${farms.map(f=>f.list.slice().reverse().map(p=>`<tr><td>${esc(f.name)}</td><td>${esc(dAU(p.v.visit.date))}</td><td><b>${p.sc.pct}%</b></td><td>${p.sc.y}</td><td>${p.sc.n}</td></tr>`).join("")).join("")}</table></div>`;
+    ${farms.map(f=>`<tr style="background:var(--chip)"><td><b>${esc(f.name)}</b></td><td><b>Average</b> (${f.list.length})</td><td><b>${f.avg}%</b></td><td></td><td></td></tr>`+f.list.slice().reverse().map(p=>`<tr><td>${esc(f.name)}</td><td>${esc(dAU(p.v.visit.date))}</td><td><b>${p.sc.pct}%</b></td><td>${p.sc.y}</td><td>${p.sc.n}</td></tr>`).join("")).join("")}</table></div>`;
 }
 function perfHtml(){
   const farms=farmPerf();
@@ -1351,13 +1362,12 @@ function perfHtml(){
   if(table) body=perfTable(shown);
   else if(sel){
     const f=shown[0], last=f.list[f.list.length-1];
-    body=`<div class="perf-head"><b>${esc(f.name)}</b><span class="perf-delta">${esc(deltaText(f.list))}</span><span class="perf-score">${last.sc.pct}%</span></div>
+    body=`${perfHead(f)}
       ${perfChart(f,12)}
       <h3 style="margin-top:16px">Last visit (${esc(dAU(last.v.visit.date))}) by section</h3>
       ${last.sc.secs.map(x=>`<div class="meter"><span>${esc(x.title)}</span><div class="meter-track"><div class="meter-fill" style="width:${x.pct}%"></div></div><span class="meter-v">${x.pct}%</span></div>`).join("")}`;
   } else {
-    body=farms.map(f=>{ const last=f.list[f.list.length-1];
-      return `<div class="perf-farm"><div class="perf-head"><b>${esc(f.name)}</b><span class="perf-delta">${esc(deltaText(f.list))}</span><span class="perf-score">${last.sc.pct}%</span></div>${perfChart(f,8)}</div>`; }).join("");
+    body=farms.map(f=>`<div class="perf-farm">${perfHead(f)}${perfChart(f,8)}</div>`).join("");
   }
   return `<div class="card" id="perfCard"><h2>📊 Farm performance</h2>
     <div class="perf-filter">
@@ -1365,7 +1375,7 @@ function perfHtml(){
       <button class="btn sec small" id="perfView">${table?"Chart":"Table"}</button>
     </div>
     ${body}
-    <p class="small muted" style="margin:10px 0 0">Score = items marked <b>Yes</b> out of all items marked Yes or No (checklists + controller settings; N/A not counted). Tap a bar for details. Only you see this.</p>
+    <p class="small muted" style="margin:10px 0 0">Score = items marked <b>Yes</b> out of all items marked Yes or No (checklists + controller settings; N/A not counted). The gold line is the farm's average across all its visits. Tap a bar for details. Only you see this.</p>
   </div>`;
 }
 function bindPerf(){
@@ -1380,8 +1390,10 @@ function bindPerf(){
     if(was){ tip.classList.add('hide'); return; }
     b.classList.add('on');
     const weak=sc.secs.filter(x=>x.pct<100).map(x=>`${x.title} ${x.pct}%`);
+    const fa=farmPerf().find(x=>x.key===fk); const diff=fa?sc.pct-fa.avg:0;
     tip.innerHTML=`<div class="row"><b style="flex:1">${esc(dAU(v.visit.date))} · ${sc.pct}%</b><button class="btn ghost small" data-goto="${esc(v.id)}">Open visit →</button></div>
       <div class="muted">${sc.y} Yes · ${sc.n} No${v.visit.purpose?` · ${esc(v.visit.purpose)}`:""}</div>
+      ${fa&&fa.list.length>1?`<div style="margin-top:4px">${diff===0?"Same as":diff>0?`${diff}% above`:`${-diff}% below`} this farm's average (${fa.avg}%)</div>`:""}
       ${weak.length?`<div style="margin-top:4px">Below 100%: ${esc(weak.join(", "))}</div>`:`<div style="margin-top:4px">Every answered item was Yes.</div>`}`;
     tip.classList.remove('hide');
     tip.querySelector('[data-goto]').onclick=()=>{ S.currentId=v.id; persistLocal(); S.tab="visit"; S.step=0; render(); };
